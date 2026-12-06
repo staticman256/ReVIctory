@@ -1,3 +1,174 @@
+# This fork: what is added and how to run it
+
+> [!NOTE]
+> **Before you grab this: you probably want [ReVIctory](https://github.com/ReTerryDavis/ReVIctory) itself.**
+>
+> This is probably not a faster or better ReVIctory. It is my integration batch: the fixes
+> I run for myself or am getting ready to send to ReVIctory, merged into one build. Now and
+> then a fix sits here for a few hours or days before ReVIctory picks it up, and for that
+> while this build is ahead. That is why it gets passed around. The good ones do get picked
+> up, though, and then nothing extra is left here.
+>
+> These started out here and are in ReVIctory itself now:
+>
+> - the fix for flickering trees, which also stopped things fading in as you get close
+>   (the LOD fix, [PR 36](https://github.com/ReTerryDavis/ReVIctory/pull/36)),
+> - two crash fixes ([PR 24](https://github.com/ReTerryDavis/ReVIctory/pull/24)),
+> - FSR and frame generation in Series S mode
+>   ([PR 35](https://github.com/ReTerryDavis/ReVIctory/pull/35)),
+> - the first-launch error on a fresh install
+>   ([PR 39](https://github.com/ReTerryDavis/ReVIctory/pull/39)),
+> - the car bodywork fix ([PR 41](https://github.com/ReTerryDavis/ReVIctory/pull/41)),
+> - the fix for the game dying right after launch on some PCs
+>   ([PR 43](https://github.com/ReTerryDavis/ReVIctory/pull/43)),
+> - the fix for the sky going black for a single frame
+>   ([PR 128](https://github.com/ReTerryDavis/ReVIctory/pull/128)),
+> - the fix for trees blinking for a single frame ("killflash v3",
+>   [PR 178](https://github.com/ReTerryDavis/ReVIctory/pull/178)).
+>
+> This one is here and has been sent to ReVIctory, waiting for review there:
+>
+> - the fix for roads and other surfaces flashing white for a single frame
+>   ("killflash pt. 4", [PR 209](https://github.com/ReTerryDavis/ReVIctory/pull/209)).
+>
+> And this one is only here so far:
+>
+> - the fix for textures turning white and staying white after a while of play.
+>
+> So unless you want one specific thing from the table below, ReVIctory is the better
+> pick. It is the main project, and it is where these fixes end up. Some things here are
+> fresh and barely tested, and they can change from one day to the next.
+>
+> One more thing to know: sometimes there is an exe of the `play` branch under
+> [Releases](https://github.com/PillowFullOfBricks/ReVIctory/releases). It is simply what I was
+> running that day. It may be missing, old or broken, and nothing about it is guaranteed.
+> The sure way is still to build it yourself; the steps are further down if you want to
+> give it a go.
+
+This is [ReTerryDavis/ReVIctory](https://github.com/ReTerryDavis/ReVIctory) plus three
+changes that are not in it yet, merged on the `play` branch. Everything below the line at the end of this section
+is upstream's README and still applies. Tested on one PC: Radeon RX 9070 XT, 64 GB RAM, Windows 11.
+
+## What is added
+
+| What you get | Branch (commit) | Where it comes from |
+|---|---|---|
+| **FSR frame generation on the side.** With FSR frame generation on, the graphics card normally finishes the in-between frame before it carries on with the next real one. This lets it work on both at once. **It is on by default** (its author switched the default after the test below). Turn it off while playing: F1, Display, **Frame generation on async compute**. From the command line it is `-More @{VICTORY_FSR_FRAMEGEN_ASYNC='0'}`. It only does something with AMD FSR frame generation on. What it gives: its author measured about 2.6 ms a frame at 4K on an RX 6800. On the RX 9070 XT PC, with FSR 4 frame generation, it gave about 0.5 to 1 ms a frame (2 to 4 %) while standing still and nothing measurable while moving around, and nothing went wrong in about 10 minutes of switching it on and off. | `pr87` (569311e) | ReVIctory [PR 87](https://github.com/ReTerryDavis/ReVIctory/pull/87), taken as it is; it is not merged there yet |
+| **No more surfaces flashing white (killflash pt. 4).** With ReVIctory's newest speed-ups, which are on with the default settings, a patch of road or another flat surface could turn white for a single frame, and it got more frequent the longer you played. Two faults in how the build keeps its own copies of the game's memory were behind it: a copy was not taken again when the game reused a piece of memory for something else, and fresh copies were put over what the graphics card had just written. Both are fixed, and the speed-ups stay on. On the RX 9070 XT PC the white flashes are gone and the frame rate is the same as before. Nothing to switch on. To compare with how it was: `-More @{VICTORY_RECOMP_TENANT='0'; VICTORY_RECOMP_KEEP_STORES='0'}`. | `killflash4` (64c9c06) | My own fix, sent to ReVIctory as [PR 209](https://github.com/ReTerryDavis/ReVIctory/pull/209) ("Killflash Pt. 4"); it is not merged there yet |
+| **No more textures turning white and staying white.** After ten minutes or more of play, faces, plants and other surfaces could lose their texture, turn gray-white and stay that way, and more of them did the longer the session ran. The build keeps a copy of every texture in the graphics card's memory and is meant to throw away the copies the game no longer needs. It only ever checked the same small group of copies, so the card's memory filled up with old ones until a new texture had nowhere to go. Now it goes round all of them and frees the ones the game has dropped first. On the RX 9070 XT PC, in a 23-minute session the card stayed at 85 % of its memory budget or under (in the session before, it reached 100 %) and nothing turned white. Nothing to switch on. To compare with how it was: `-More @{VICTORY_SWEEP_ROUND='0'}`. | `sweep-round` (f2758e3) | My own fix; it has not been sent to ReVIctory yet |
+
+With `-More @{VICTORY_FSR_FRAMEGEN_ASYNC='0'; VICTORY_RECOMP_TENANT='0'; VICTORY_RECOMP_KEEP_STORES='0'; VICTORY_SWEEP_ROUND='0'}` this build is meant to behave like ReVIctory itself.
+
+## Install, build, run: top to bottom
+
+Open **PowerShell** (not as administrator) and go down the list.
+
+**1. Tools.** Git, the MSVC build tools and Rust. Skip what you already have.
+
+```powershell
+winget install --id Git.Git -e
+winget install --id Microsoft.VisualStudio.2022.BuildTools -e --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install --id Rustlang.Rustup -e
+```
+
+Close PowerShell and open a new one, so it sees the new tools. The exact Rust version is
+picked up from the repository by itself on the first build.
+
+**2. The code.**
+
+```powershell
+git clone -b play https://github.com/PillowFullOfBricks/ReVIctory C:\rev\ReVIctory
+cd C:\rev\ReVIctory
+copy victory.example.toml victory.toml
+notepad victory.toml
+```
+
+In Notepad, change the `game_dir` line to the folder that holds
+`game_scarlett_master.exe`, for example `game_dir = 'C:\title'`, and save.
+
+**3. Windows 10 only.** Nothing to run here any more. After the build in step 4, start
+`target\diag\victory.exe` once without arguments: upstream's launcher notices that Windows 10's
+own Direct3D 12 is too old and offers to download and install the newer one. The script this
+fork had for that is gone.
+
+**4. Build.** Several minutes the first time.
+
+```powershell
+cargo build --locked --profile diag -p victory --features diagnostics
+```
+
+**5. Translate the shaders.** Once; takes minutes, and can be stopped and resumed.
+
+```powershell
+.\scripts\play.ps1 -Shaders
+```
+
+**6. Play.** **You built it, so you can simply double-click `target\diag\victory.exe`.
+You do not need any command line options.**
+The launcher opens. The first time, show it where the game is: Settings, Game & Cache,
+Browse, and pick `game_scarlett_master.exe`. Then press the big button on the PLAY tab. If
+it says WARM FIRST, press it once and let it finish; after that it says LAUNCH. The first
+run stutters while the driver compiles what it meets.
+
+**7. Warm.** After that first run, close the game and run this once, then play again.
+It compiles ahead what your run used. Do not play while it runs.
+
+```powershell
+.\scripts\play.ps1 -Warm
+```
+
+Repeat steps 4 and 7 after every `git pull`, and step 7 after a new GPU driver.
+`.\scripts\play.ps1 -WarmAll` compiles everything ever recorded (about an hour the first
+time) and is optional.
+
+If PowerShell says running scripts is disabled, run this once and try again:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+
+## From the command line (optional)
+
+**You do not need this section to play. Double-clicking `target\diag\victory.exe` is
+enough.** The command line is for a log file or for switches the launcher has no button
+for. Use your own path after `-Exe`. Add `-Log` to get a log file in
+`%LOCALAPPDATA%\revictory\logs` for bug reports.
+
+### How I run it (RX 9070 XT, 4K, ray tracing)
+
+```powershell
+.\scripts\play.ps1 -Exe "C:\title\game_scarlett_master.exe" -Fsr4K performance -FsrVersion 4 -RayTracing -FrameGen -More @{VICTORY_FRAME_INTERVAL_MS='0'; VICTORY_INPLACE='1'; VICTORY_ONE_PAD='0'; VICTORY_PIPELINE_WAIT_MS='500'; VICTORY_RT_PRESET='balanced'}
+```
+
+What the extras do: `VICTORY_FRAME_INTERVAL_MS=0` removes the 30 fps cap.
+`VICTORY_INPLACE=1` lets the card read game memory directly (faster, pins up to 4 GB of
+RAM; the riskier one, leave it out if anything misbehaves). `VICTORY_ONE_PAD=0` stops the
+keyboard acting as a controller while a real one is connected. `VICTORY_PIPELINE_WAIT_MS=500`
+waits longer for missing shaders instead of skipping objects. `VICTORY_RT_PRESET=balanced`
+is a cheaper ray tracing setting.
+
+Switches only work inside `-More`: setting one in PowerShell with `$env:` does nothing,
+`play.ps1` clears those before it starts the game.
+
+The same in the launcher, under Settings:
+
+| Tab | Setting | Value |
+|---|---|---|
+| Upscaling & Quality | Upscaler tier | Performance |
+| Upscaling & Quality | Upscaler engine | AMD FSR 4 |
+| Upscaling & Quality | Frame generation | On |
+| Upscaling & Quality | Ray-traced lighting | On |
+| Display & Output | Frame cap | Uncapped |
+| Engine & Memory | In-place memory | Windows (1) |
+| Engine & Memory | Launch overrides | `VICTORY_ONE_PAD=0; VICTORY_PIPELINE_WAIT_MS=500; VICTORY_RT_PRESET=balanced` |
+
+## Not fixed here
+
+- A rare "GPU went away" crash.
+- Button prompts sitting too far up and left at an output size below 4K outside Series S
+  mode (reported at 2560x1440). It comes with upstream's interface scaling for smaller
+  outputs. At 4K output, the default, they are right with any FSR preset, on a smaller
+  monitor too.
+
+---
+
 <p align="center">
   <img src=".github/assets/hero.svg" alt="ReVIctory — Native Windows x64 Compatibility Layer" width="880" />
 </p>
